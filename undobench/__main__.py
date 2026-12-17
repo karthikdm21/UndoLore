@@ -7,6 +7,7 @@ import sqlite3
 import sys
 from tempfile import TemporaryDirectory
 
+from .support import support_status
 from .reviews import DECISIONS, review_evidence, review_status
 from .evidence import import_evidence, evidence_status
 from .contracts import load_manifest
@@ -114,6 +115,8 @@ def main(argv=None):
     review.add_argument("--request", required=True)
     review.add_argument("--review-revision", required=True, type=int)
     review.add_argument("--confirm", action="store_true")
+    support = commands.add_parser("support-status", help="recheck manual report links after corrections")
+    support.add_argument("session")
     for name in ("confirm", "correct", "confirm-reviewed"):
         command = commands.add_parser(name, help="append an explicit manual report or correction")
         command.add_argument("session")
@@ -142,8 +145,11 @@ def main(argv=None):
         elif args.command == "demo":
             demo()
         else:
-            with Store(args.db, read_only=args.command in ("resume", "evidence-status", "review-status")) as store:
-                if args.command == "review-status":
+            read_only = args.command in ("resume", "evidence-status", "review-status", "support-status")
+            with Store(args.db, read_only=read_only) as store:
+                if args.command == "support-status":
+                    print(json.dumps(support_status(store, args.session), indent=2))
+                elif args.command == "review-status":
                     print(json.dumps(review_status(store, args.session, args.bundle), indent=2))
                 elif args.command == "review-evidence":
                     record = review_evidence(

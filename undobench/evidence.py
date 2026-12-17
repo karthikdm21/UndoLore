@@ -10,7 +10,11 @@ from .core import ValidationError, token
 
 
 def source_statuses(manifest, media_root):
-    root = Path(media_root).resolve()
+    try:
+        root = Path(media_root).resolve()
+    except (OSError, RuntimeError):
+        return [{"source_id": source["id"], "status": "unreadable",
+                 "timebase_status": "declared_not_decoded"} for source in manifest["sources"]]
     results = []
     for source in manifest["sources"]:
         status = "missing"
@@ -27,7 +31,7 @@ def source_statuses(manifest, media_root):
                         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                             digest.update(chunk)
                     status = "bytes_match" if digest.hexdigest() == source["sha256"] else "hash_mismatch"
-        except OSError:
+        except (OSError, RuntimeError):
             status = "unreadable"
         results.append({"source_id": source["id"], "status": status,
                         "timebase_status": "declared_not_decoded"})
@@ -87,10 +91,18 @@ def evidence_status(store, session_id, bundle_id):
     ).fetchone()
     if row is None:
         raise ValidationError("unknown evidence bundle in this session")
-    manifest = json.loads(row["manifest_json"])
+    # Check the saved snapshot before following any source paths it names.
+    snapshot = row["manifest_json"]
+    if not isinstance(snapshot, str) or hashlib.sha256(snapshot.encode("utf-8")).hexdigest() != bundle_id:
+        raise ValidationError("saved manifest does not match the bundle ID")
+    try:
+        manifest = json.loads(snapshot)
+        initial_sources = json.loads(row["initial_status_json"])
+    except (ValueError, RecursionError, TypeError) as error:
+        raise ValidationError("saved evidence metadata is unreadable") from error
     report = validate_manifest(manifest)
     return {**report, "session_id": session_id, "bundle_id": bundle_id,
             "imported_at": row["imported_at"], "manifest": manifest,
-            "initial_sources": json.loads(row["initial_status_json"]),
+            "initial_sources": initial_sources,
             "current_sources": source_statuses(manifest, row["media_root"]),
             "confirmation_status": "not_confirmed"}

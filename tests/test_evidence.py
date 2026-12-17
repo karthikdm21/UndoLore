@@ -1,5 +1,7 @@
 import copy
+from contextlib import redirect_stderr, redirect_stdout
 import hashlib
+from io import StringIO
 import json
 from pathlib import Path
 import sqlite3
@@ -129,6 +131,57 @@ class EvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValidationError, "no evidence imports"):
                 evidence_status(reader, self.session, "missing")
         self.assertEqual(self.db.read_bytes(), before)
+
+    def test_root_resolution_failure_reports_all_sources_unreadable(self):
+        manifest = copy.deepcopy(self.manifest)
+        manifest["sources"].append({**manifest["sources"][0], "id": "second-source"})
+        for error in (RuntimeError("synthetic resolution loop"), PermissionError("synthetic denied")):
+            with self.subTest(error=type(error).__name__):
+                with patch("undobench.evidence.Path.resolve", side_effect=error), \
+                        patch("undobench.evidence.Path.open") as opened:
+                    statuses = source_statuses(manifest, self.root)
+                self.assertEqual([s["status"] for s in statuses], ["unreadable", "unreadable"])
+                self.assertEqual([s["source_id"] for s in statuses],
+                                 [manifest["sources"][0]["id"], "second-source"])
+                self.assertTrue(all(s["timebase_status"] == "declared_not_decoded" for s in statuses))
+                opened.assert_not_called()
+
+    def test_source_resolution_loop_does_not_hide_other_sources(self):
+        manifest = copy.deepcopy(self.manifest)
+        manifest["sources"].append({**manifest["sources"][0], "id": "second-source",
+                                    "relative_path": "second-missing.mp4"})
+        with patch("undobench.evidence.Path.resolve",
+                   side_effect=[self.root, RuntimeError("synthetic source loop"),
+                                self.root / "second-missing.mp4"]):
+            statuses = source_statuses(manifest, self.root)
+        self.assertEqual([s["status"] for s in statuses], ["unreadable", "missing"])
+
+    def test_resolution_errors_cli_remains_readonly_without_traceback(self):
+        from undobench.__main__ import main
+        report = self.ingest()
+        before = self.db.read_bytes()
+        history_before = self.store.history(self.session)
+        original_resolve = Path.resolve
+        for failing_path in (self.root, self.media):
+            for error_type in (RuntimeError, PermissionError):
+                def resolve(path, *args, **kwargs):
+                    if path == failing_path:
+                        raise error_type("synthetic path failure")
+                    return original_resolve(path, *args, **kwargs)
+                with self.subTest(path=failing_path.name, error=error_type.__name__):
+                    stdout, stderr = StringIO(), StringIO()
+                    with patch("undobench.evidence.Path.resolve", autospec=True, side_effect=resolve), \
+                            redirect_stdout(stdout), redirect_stderr(stderr):
+                        result = main(["--db", str(self.db), "evidence-status", self.session,
+                                       report["bundle_id"]])
+                    self.assertEqual(result, 0, stderr.getvalue())
+                    restored = json.loads(stdout.getvalue())
+                    self.assertEqual(restored["current_sources"][0]["status"], "unreadable")
+                    self.assertEqual(restored["confirmation_status"], "not_confirmed")
+                    self.assertEqual(restored["physical_verification"], "unknown")
+                    self.assertNotIn("Traceback", stderr.getvalue())
+                    self.assertEqual(self.db.read_bytes(), before)
+                    self.assertEqual(self.store.history(self.session), history_before)
 
 
 if __name__ == "__main__":

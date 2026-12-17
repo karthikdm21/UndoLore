@@ -12,6 +12,8 @@ The current fixture is one synthetic ten-block kit (`P01`-`P10`) with tray cells
 - Explicit confirmation, revision checks and idempotent request retries.
 - Read-only resume summaries with report references and unknown physical locations.
 - Appended corrections with original-record links, actor, reason and timestamp; earlier reports stay intact.
+- [Evidence metadata, source-byte checks and manual label reviews](docs/evidence_contract.md).
+- Read-only checks of the evidence supporting each recorded report.
 
 ## Run
 
@@ -32,6 +34,7 @@ python -m undobench confirm $session --part P01 --cell A1 --actor sample-human -
 python -m undobench correct $session --target "$session/1" --part P02 --cell B2 --reason "Synthetic label transcribed incorrectly" --actor sample-reviewer --request correction-1 --revision 1 --confirm
 python -m undobench history $session
 python -m undobench resume $session
+python -m undobench support-status $session
 ```
 
 Keep the printed session ID to reopen it in another shell. `--confirm` is a deliberate assertion, not authentication. Use synthetic actor labels and reasons. IDs accept 1-64 ASCII letters, digits, underscores or hyphens; parts and cells must match the inventory. Errors return a nonzero exit code without appending a report.
@@ -45,6 +48,16 @@ An identical request ID and input replay the stored result, even after later rep
 Resume cites the latest confirmed event and latest effective report per part. Corrections amend a report at its original historical position: correcting an older report does not override a later placement report. Replacing a mistaken part ID removes that assertion from the effective summary unless another report supports it. History retains the full correction chain and reasons.
 
 Reported cells are historical assertions. Unreported parts and **all current physical locations remain UNKNOWN**. The program does not infer tray occupancy, detect movement, verify physical reconciliation or recommend assembly actions.
+
+## Check evidence after an interruption
+
+Run `python -m undobench support-status SESSION` to recheck the whole session without changing it. The JSON lists each historical report and its reasons:
+
+- `manual_only`: no review link. A correction never inherits evidence from the original.
+- `manual_review_link_current`: the exact accepted review is still the latest for that label, the label matches the report, the source bytes match, and the report was not corrected.
+- `needs_review`: a linked report was corrected, the review changed, or its evidence cannot be confirmed. Reaccepting the label later does not rebind the old report.
+
+The check uses one database snapshot. Files can change afterward. A matching digest checks the saved manifest or source bytes, not the truth of the label or the state of a physical object.
 
 ## Storage
 
@@ -66,8 +79,8 @@ Tests use temporary synthetic data. They cover validation, isolation, ordering, 
 
 ## Limits and next steps
 
-This is a command-line foundation. It has no camera, video evidence, CV model, AI/API integration, frontend, procedure graph or assembly planner. It has not been evaluated with a real kit or participants. SQLite files are neither encrypted nor tamper-proof.
+This command-line tool validates graph metadata and checks evidence references, but it does not decode video, verify actions with computer vision, or decide which assembly steps are safe. It has no AI/API integration or frontend. It has not been evaluated with a real kit or participants. SQLite files are neither encrypted nor tamper-proof.
 
-Next: a reproducible synthetic interruption walkthrough that exercises recording, reload, correction and remaining uncertainty. Evidence-linked media and reviewed procedure knowledge would require separate work and validation.
+The synthetic CLI interruption test covers recording, reload, missing evidence and correction. Media playback and tracing how a correction affects dependent graph steps remain future work.
 
 Private briefs, learning notes, runtime databases, media, environments, `.env` files and caches are excluded from Git. Keep personal data out of actor labels and reasons; ignore rules do not detect secrets.
