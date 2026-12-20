@@ -59,6 +59,14 @@ Run `python -m undobench support-status SESSION` to recheck the whole session wi
 
 The check uses one database snapshot. Files can change afterward. A matching digest checks the saved manifest or source bytes, not the truth of the label or the state of a physical object.
 
+Try the full before-and-after walkthrough without creating a session in your usual database:
+
+```powershell
+python examples/support_status_demo.py
+```
+
+The script runs the public CLI with its own temporary database and fake source bytes (not a video). It records `P01 -> A1` with an accepted review, then appends a correction to `B2`. The original stays in history but shows `needs_review` with `record_corrected`. The replacement shows `manual_only` because it did not inherit the old review. Physical verification stays `unknown` throughout.
+
 ## Storage
 
 Normal commands persist sessions, revisions, numbered reports and correction metadata in ignored `data/private/sessions.sqlite3`, relative to the code directory. Reports store request IDs, part/cell IDs, actors, UTC times and `manual_report` evidence mode. Accepted writes and revision changes are transactional.
