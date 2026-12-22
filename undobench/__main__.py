@@ -117,6 +117,8 @@ def main(argv=None):
     review.add_argument("--confirm", action="store_true")
     support = commands.add_parser("support-status", help="recheck manual report links after corrections")
     support.add_argument("session")
+    support.add_argument("--needs-review-only", action="store_true",
+                         help="show flagged linked reports, with counts for the full session")
     for name in ("confirm", "correct", "confirm-reviewed"):
         command = commands.add_parser(name, help="append an explicit manual report or correction")
         command.add_argument("session")
@@ -148,7 +150,16 @@ def main(argv=None):
             read_only = args.command in ("resume", "evidence-status", "review-status", "support-status")
             with Store(args.db, read_only=read_only) as store:
                 if args.command == "support-status":
-                    print(json.dumps(support_status(store, args.session), indent=2))
+                    report = support_status(store, args.session)
+                    if args.needs_review_only:
+                        records = report["records"]
+                        counts = {"manual_only": 0, "manual_review_link_current": 0, "needs_review": 0}
+                        for record in records:
+                            counts[record["support_state"]] += 1
+                        report["filter"] = "needs_review"
+                        report["session_counts"] = counts
+                        report["records"] = [r for r in records if r["support_state"] == "needs_review"]
+                    print(json.dumps(report, indent=2))
                 elif args.command == "review-status":
                     print(json.dumps(review_status(store, args.session, args.bundle), indent=2))
                 elif args.command == "review-evidence":

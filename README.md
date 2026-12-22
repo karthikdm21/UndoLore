@@ -57,6 +57,8 @@ Run `python -m undobench support-status SESSION` to recheck the whole session wi
 - `manual_review_link_current`: the exact accepted review is still the latest for that label, the label matches the report, the source bytes match, and the report was not corrected.
 - `needs_review`: a linked report was corrected, the review changed, or its evidence cannot be confirmed. Reaccepting the label later does not rebind the old report.
 
+For a long session, run `python -m undobench support-status SESSION --needs-review-only`. It returns only flagged linked reports, still in their original order and with their reasons. The `session_counts` field counts **all** reports by support state before filtering. An empty list means no linked reports were flagged, not that every report has evidence or any part was physically verified. Omit the flag for the unchanged full report.
+
 The check uses one database snapshot. Files can change afterward. A matching digest checks the saved manifest or source bytes, not the truth of the label or the state of a physical object.
 
 Try the full before-and-after walkthrough without creating a session in your usual database:

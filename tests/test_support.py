@@ -81,6 +81,40 @@ class SupportTests(unittest.TestCase):
         self.assertEqual([r["support_state"] for r in support_status(self.store, self.session)["records"]],
                          ["needs_review", "manual_review_link_current"])
 
+    def filtered_cli(self):
+        result = subprocess.run([sys.executable, "-m", "undobench", "--db", str(self.db),
+                                 "support-status", self.session, "--needs-review-only"],
+                                cwd=ROOT, check=True, capture_output=True, text=True, timeout=15)
+        return json.loads(result.stdout)
+
+    def test_filtered_cli_keeps_full_counts_when_no_record_is_flagged(self):
+        report = self.filtered_cli()
+        self.assertEqual(report["records"], [])
+        self.assertEqual(report["session_counts"], {
+            "manual_only": 0, "manual_review_link_current": 0, "needs_review": 0})
+        self.store.confirm(self.session, part_id="P01", tray_cell="A1", actor="sample",
+                           request_id="manual", expected_revision=0, confirmed=True)
+        report = self.filtered_cli()
+        self.assertEqual(report["records"], [])
+        self.assertEqual(report["session_counts"]["manual_only"], 1)
+        self.assertEqual(report["physical_verification"], "unknown")
+
+    def test_filtered_cli_shows_only_flagged_records_in_historical_order(self):
+        self.review()
+        self.confirm()
+        self.confirm(revision=1)
+        self.review("unclear", 1)
+        self.review("accept_label", 2)
+        self.confirm(revision=2, review_revision=3)
+        before = self.db.read_bytes()
+        report = self.filtered_cli()
+        self.assertEqual(report["filter"], "needs_review")
+        self.assertEqual(report["session_counts"], {
+            "needs_review": 2, "manual_review_link_current": 1, "manual_only": 0})
+        self.assertEqual([(r["step"]["sequence"], r["reasons"]) for r in report["records"]],
+                         [(1, ["review_changed"]), (2, ["review_changed"])])
+        self.assertEqual(self.db.read_bytes(), before)
+
     def test_missing_and_changed_sources_are_rechecked_without_erasing_records(self):
         self.review()
         self.confirm()
