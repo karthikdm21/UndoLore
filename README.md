@@ -73,7 +73,7 @@ The script runs the public CLI with its own temporary database and fake source b
 
 Normal commands persist sessions, revisions, numbered reports and correction metadata in ignored `data/private/sessions.sqlite3`, relative to the code directory. Reports store request IDs, part/cell IDs, actors, UTC times and `manual_report` evidence mode. Accepted writes and revision changes are transactional.
 
-`new` creates an empty session without resetting existing ones. To select another database, put `--db` before the command, for example `python -m undobench --db ./data/private/experiment.sqlite3 new`; use the same option for subsequent commands. Process restarts do not reset saved data. No summary is stored separately. `resume` opens SQLite read-only and neither creates missing databases nor changes session state.
+`new` creates an empty session without resetting existing ones. To select another database, put `--db` before the command, for example `python -m undobench --db ./data/private/experiment.sqlite3 new`; use the same option for subsequent commands. Process restarts do not reset saved data. No summary is stored separately. `history` and `resume` open SQLite read-only. Neither creates missing databases, applies schema migrations, nor changes session state.
 
 Older databases gain an additive `corrections` table on their next writable command; original reports are preserved. Read-only resume can also read older databases without migration. There is no reset/delete command. Deliberately deleting a selected database and its SQLite sidecars after stopping commands removes all its sessions; back it up first if needed.
 

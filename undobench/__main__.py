@@ -89,7 +89,7 @@ def main(argv=None):
     commands.add_parser("inventory", help="show the synthetic kit and tray identifiers")
     commands.add_parser("demo", help="one interactive synthetic report; temporary database")
     commands.add_parser("new", help="create a persistent empty session; print its ID")
-    history = commands.add_parser("history", help="show ordered manual reports")
+    history = commands.add_parser("history", help="read-only view of ordered manual reports")
     history.add_argument("session")
     resume = commands.add_parser("resume", help="read-only summary of stored manual reports")
     resume.add_argument("session")
@@ -147,7 +147,7 @@ def main(argv=None):
         elif args.command == "demo":
             demo()
         else:
-            read_only = args.command in ("resume", "evidence-status", "review-status", "support-status")
+            read_only = args.command in ("history", "resume", "evidence-status", "review-status", "support-status")
             with Store(args.db, read_only=read_only) as store:
                 if args.command == "support-status":
                     report = support_status(store, args.session)
