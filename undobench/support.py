@@ -2,7 +2,7 @@
 
 from .core import ValidationError
 from .evidence import evidence_status
-from .linked import link_for_step
+from .linked import links_for_session
 from .reviews import rows
 
 
@@ -19,10 +19,11 @@ def support_status(store, session_id):
         ).fetchone():
             corrections = {r[0] for r in store.db.execute(
                 "SELECT target_sequence FROM corrections WHERE session_id=?", (session_id,))}
+        links = links_for_session(store, session_id)
         bundles = {}
         records = []
         for step in steps:
-            link = link_for_step(store, session_id, step["sequence"])
+            link = links.get(step["sequence"])
             reasons = []
             state = "manual_only"
             if link:

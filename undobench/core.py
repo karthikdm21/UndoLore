@@ -105,9 +105,10 @@ class Store:
                 for step in session["steps"]:
                     if step["sequence"] in metadata:
                         step.update(metadata[step["sequence"]])
-            from .linked import link_for_step
+            from .linked import links_for_session
+            links = links_for_session(self, session_id)
             for step in session["steps"]:
-                link = link_for_step(self, session_id, step["sequence"])
+                link = links.get(step["sequence"])
                 if link:
                     step["evidence_reference"] = link
             self.db.execute("COMMIT")

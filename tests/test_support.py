@@ -45,6 +45,35 @@ class SupportTests(unittest.TestCase):
             part_id="P01", tray_cell="A1", actor="sample-human", request_id=f"step-{revision}",
             expected_revision=revision, confirmed=True)
 
+    def test_session_views_batch_evidence_lookups_without_crossing_sessions(self):
+        self.review()
+        linked = self.confirm()
+        other = self.store.create_session()
+        for session in (self.session, other):
+            for n in range(1 if session == self.session else 0, 12):
+                self.store.confirm(session, part_id="P02", tray_cell="B2", actor="sample",
+                                   request_id=f"plain-{n}", expected_revision=n, confirmed=True)
+        for session in (self.session, other):
+            for view in ("history", "support"):
+                with self.subTest(session=session, view=view):
+                    queries = []
+                    self.store.db.set_trace_callback(queries.append)
+                    try:
+                        if view == "history":
+                            refs = [s.get("evidence_reference")
+                                    for s in self.store.history(session)["steps"]]
+                        else:
+                            refs = [r["evidence_reference"]
+                                    for r in support_status(self.store, session)["records"]]
+                    finally:
+                        self.store.db.set_trace_callback(None)
+                    expected = [None] * 12
+                    if session == self.session:
+                        expected[0] = linked["evidence_reference"]
+                    self.assertEqual(refs, expected)
+                    reads = [q for q in queries if "step_evidence" in q.lower()]
+                    self.assertLessEqual(len(reads), 2, "count schema + evidence reads per view")
+
     def test_empty_and_plain_manual_records_have_no_invented_support(self):
         self.assertEqual(support_status(self.store, self.session)["records"], [])
         self.store.confirm(self.session, part_id="P01", tray_cell="A1", actor="sample",

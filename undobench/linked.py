@@ -5,19 +5,30 @@ from .evidence import evidence_status
 from .reviews import rows
 
 
-def link_for_step(store, session_id, sequence):
+def links_for_session(store, session_id, *, sequence=None):
+    """Historical links for a session or one replayed step; legacy DBs have none."""
     if not store.db.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='step_evidence'"
     ).fetchone():
-        return None
-    row = store.db.execute(
-        "SELECT bundle_id, evidence_id, review_revision, review_sequence, synthetic "
-        "FROM step_evidence WHERE session_id=? AND sequence=?", (session_id, sequence)
-    ).fetchone()
-    if row is None:
-        return None
-    return {**dict(row), "synthetic": bool(row["synthetic"]),
-            "support_status": "historical_manual_review_only"}
+        return {}
+    query = ("SELECT sequence, bundle_id, evidence_id, review_revision, review_sequence, synthetic "
+             "FROM step_evidence WHERE session_id=?")
+    params = (session_id,)
+    if sequence is not None:
+        query += " AND sequence=?"
+        params += (sequence,)
+    links = {}
+    for row in store.db.execute(query, params):
+        ref = dict(row)
+        key = ref.pop("sequence")
+        ref["synthetic"] = bool(ref["synthetic"])
+        ref["support_status"] = "historical_manual_review_only"
+        links[key] = ref
+    return links
+
+
+def link_for_step(store, session_id, sequence):
+    return links_for_session(store, session_id, sequence=sequence).get(sequence)
 
 
 def prepare_link(store, session_id, reviewed, part_id, tray_cell):
