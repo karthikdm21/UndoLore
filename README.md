@@ -37,7 +37,9 @@ python -m undobench resume $session
 python -m undobench support-status $session
 ```
 
-Keep the printed session ID to reopen it in another shell. `--confirm` is a deliberate assertion, not authentication. Use synthetic actor labels and reasons. IDs accept 1-64 ASCII letters, digits, underscores or hyphens; parts and cells must match the inventory. Errors return a nonzero exit code without appending a report.
+Lost the session ID after closing your shell? Run `python -m undobench sessions` with the same database. The JSON list shows each session's ID, UTC creation time and revision, newest created first (ties are sorted by ID). Copy an ID into `python -m undobench resume SESSION`. The list does not include actors, report details or media paths. An existing empty database returns `{"sessions": []}`; a missing database returns an error rather than creating one.
+
+`--confirm` is a deliberate assertion, not authentication. Use synthetic actor labels and reasons. IDs accept 1-64 ASCII letters, digits, underscores or hyphens; parts and cells must match the inventory. Errors return a nonzero exit code without appending a report.
 
 ## Corrections and uncertainty
 
@@ -73,7 +75,7 @@ The script runs the public CLI with its own temporary database and fake source b
 
 Normal commands persist sessions, revisions, numbered reports and correction metadata in ignored `data/private/sessions.sqlite3`, relative to the code directory. Reports store request IDs, part/cell IDs, actors, UTC times and `manual_report` evidence mode. Accepted writes and revision changes are transactional.
 
-`new` creates an empty session without resetting existing ones. To select another database, put `--db` before the command, for example `python -m undobench --db ./data/private/experiment.sqlite3 new`; use the same option for subsequent commands. Process restarts do not reset saved data. No summary is stored separately. `history` and `resume` open SQLite read-only. Neither creates missing databases, applies schema migrations, nor changes session state.
+`new` creates an empty session without resetting existing ones. To select another database, put `--db` before the command, for example `python -m undobench --db ./data/private/experiment.sqlite3 new`; use the same option for subsequent commands. Process restarts do not reset saved data. No summary is stored separately. `sessions`, `history` and `resume` open SQLite read-only. These commands never create missing databases, apply schema migrations or change session state.
 
 Older databases gain an additive `corrections` table on their next writable command; original reports are preserved. Read-only resume can also read older databases without migration. There is no reset/delete command. Deliberately deleting a selected database and its SQLite sidecars after stopping commands removes all its sessions; back it up first if needed.
 

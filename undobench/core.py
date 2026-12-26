@@ -79,6 +79,12 @@ class Store:
         )
         return session_id
 
+    def list_sessions(self):
+        """Find stored session IDs without loading any reports or source metadata."""
+        return [dict(row) for row in self.db.execute(
+            "SELECT id, created_at, revision FROM sessions ORDER BY created_at DESC, id"
+        )]
+
     def _session(self, session_id):
         token(session_id, "session_id")
         row = self.db.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()

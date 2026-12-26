@@ -89,6 +89,7 @@ def main(argv=None):
     commands.add_parser("inventory", help="show the synthetic kit and tray identifiers")
     commands.add_parser("demo", help="one interactive synthetic report; temporary database")
     commands.add_parser("new", help="create a persistent empty session; print its ID")
+    commands.add_parser("sessions", help="list saved session IDs, newest created first (read-only)")
     history = commands.add_parser("history", help="read-only view of ordered manual reports")
     history.add_argument("session")
     resume = commands.add_parser("resume", help="read-only summary of stored manual reports")
@@ -147,9 +148,13 @@ def main(argv=None):
         elif args.command == "demo":
             demo()
         else:
-            read_only = args.command in ("history", "resume", "evidence-status", "review-status", "support-status")
+            read_only = args.command in (
+                "sessions", "history", "resume", "evidence-status", "review-status", "support-status",
+            )
             with Store(args.db, read_only=read_only) as store:
-                if args.command == "support-status":
+                if args.command == "sessions":
+                    print(json.dumps({"sessions": store.list_sessions()}, indent=2))
+                elif args.command == "support-status":
                     report = support_status(store, args.session)
                     if args.needs_review_only:
                         records = report["records"]
