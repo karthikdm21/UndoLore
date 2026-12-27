@@ -43,7 +43,7 @@ Lost the session ID after closing your shell? Run `python -m undobench sessions`
 
 ## Corrections and uncertainty
 
-Each correction requires a full same-session `session-id/step-number` target, a changed part or cell, explicit confirmation and a nonblank reason of at most 300 characters without control characters. Use the current revision displayed by history. To amend a correction, target that correction's step; previously corrected targets cannot be branched.
+Each correction requires a full same-session `session-id/step-number` target, a changed part or cell, explicit confirmation and a nonblank reason of at most 300 characters without control characters. Use the current revision displayed by history. To amend a correction, target that correction's step; previously corrected targets cannot be branched. If you select an older step in the chain, the error identifies its latest correction as a full `session-id/step-number` reference. Read the history before using that reference; the rejected command does not write a report.
 
 An identical request ID and input replay the stored result, even after later reports. Different input or command type using the same request ID is rejected. Invalid targets, cross-session targets and stale revisions cannot append records.
 

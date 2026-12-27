@@ -52,6 +52,45 @@ class CorrectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValidationError, "already corrected"):
             self.correct(request_id="branch", expected_revision=3)
 
+    def test_cli_rejected_branch_identifies_only_this_report_chain_tip(self):
+        # Interleave two chains, then give another session an even higher tip.
+        def append(sid, revision, cell, target=None):
+            values = dict(part_id="P01", tray_cell=cell, actor="fixture",
+                          request_id=f"r{revision}", expected_revision=revision,
+                          confirmed=True)
+            if target is None:
+                return self.store.confirm(sid, **values)
+            return self.store.correct(sid, target=f"{sid}/{target}",
+                                      reason="Fixture correction", **values)
+
+        append(self.session, 1, "B1", 1)  # step 2
+        append(self.session, 2, "A2")     # unrelated step 3
+        append(self.session, 3, "C1", 2)  # actual tip of 1 -> 2 -> 4
+        append(self.session, 4, "C2", 3)  # step 5 is newer, but unrelated
+        other = self.store.create_session()
+        for i, cell in enumerate(("A1", "B1", "C1", "D1", "A2", "B2")):
+            append(other, i, cell, i or None)
+
+        def try_edit(target):
+            return subprocess.run(
+                [sys.executable, "-m", "undobench", "--db", str(self.path),
+                 "correct", self.session, "--target", f"{self.session}/{target}",
+                 "--part", "P01", "--cell", "D1", "--reason", "Fixture fix",
+                 "--actor", "fixture", "--request", "followup", "--revision", "5", "--confirm"],
+                cwd=ROOT, capture_output=True, text=True, timeout=15)
+
+        before = self.store.history(self.session)
+        for target in (1, 2):
+            result = try_edit(target)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn(f"latest correction: {self.session}/4", result.stderr)
+            self.assertNotIn(other, result.stderr)
+            self.assertEqual(self.store.history(self.session), before)
+        result = try_edit(4)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.store.history(self.session)["steps"][-1]["target_sequence"], 4)
+        self.assertEqual(self.store.history(other)["revision"], 6)
+
     def test_correction_of_older_report_does_not_override_later_report(self):
         later = self.store.confirm(self.session, part_id="P01", tray_cell="D4", actor="sample",
                                    request_id="later", expected_revision=1, confirmed=True)

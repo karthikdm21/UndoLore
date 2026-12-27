@@ -226,11 +226,24 @@ class Store:
                     ).fetchone()
                     if target is None:
                         raise ValidationError("target record does not exist in this session")
-                    if self.db.execute(
-                        "SELECT 1 FROM corrections WHERE session_id = ? AND target_sequence = ?",
-                        (session_id, correction[0]),
-                    ).fetchone():
-                        raise ValidationError("target already corrected; target its latest correction instead")
+                    # Follow only descendants of this report. Each correction is
+                    # appended at a later sequence, so the largest descendant is its tip.
+                    tip = self.db.execute("""
+                        WITH RECURSIVE chain(sequence) AS (
+                            SELECT sequence FROM corrections
+                            WHERE session_id = :session AND target_sequence = :target
+                            UNION ALL
+                            SELECT c.sequence FROM corrections AS c
+                            JOIN chain ON c.target_sequence = chain.sequence
+                            WHERE c.session_id = :session AND c.sequence > chain.sequence
+                        )
+                        SELECT max(sequence) FROM chain
+                    """, {"session": session_id, "target": correction[0]}).fetchone()[0]
+                    if tip is not None:
+                        raise ValidationError(
+                            f"target already corrected; latest correction: {session_id}/{tip}. "
+                            "Read history before confirming another correction."
+                        )
                     if (target["part_id"], target["tray_cell"]) == (part_id, tray_cell):
                         raise ValidationError("correction must change the reported part or tray cell")
                 sequence = expected_revision + 1
