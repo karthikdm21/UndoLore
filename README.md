@@ -14,6 +14,7 @@ The current fixture is one synthetic ten-block kit (`P01`-`P10`) with tray cells
 - Appended corrections with original-record links, actor, reason and timestamp; earlier reports stay intact.
 - [Evidence metadata, source-byte checks and manual label reviews](docs/evidence_contract.md).
 - Read-only checks of the evidence supporting each recorded report.
+- Bundle-level dependency audit of flagged or missing report links in both declared graphs.
 
 ## Run
 
@@ -77,11 +78,29 @@ python examples/support_status_demo.py
 
 The script runs the public CLI with its own temporary database and fake source bytes (not a video). It records `P01 -> A1` with an accepted review, then appends a correction to `B2`. The original stays in history but shows `needs_review` with `record_corrected`. The replacement shows `manual_only` because it did not inherit the old review. Physical verification stays `unknown` throughout.
 
+## Check dependent evidence after a correction
+
+For an imported evidence bundle, run:
+
+```powershell
+python -m undobench graph-status SESSION BUNDLE
+```
+
+The JSON audit checks the exact saved graph versions and current support of linked reports. It distinguishes a node's direct report support from issues inherited from declared prerequisites. Corrections, changed reviews or missing/mismatched source bytes flag their linked reports and downstream metadata nodes for review. Missing links or parts without labels leave support unknown. A fresh link does not hide a flagged historical one. This is not an action planner or a claim that a prerequisite physically succeeded.
+
+Try a small reproducible before/after example:
+
+```powershell
+python examples/graph_review_demo.py
+```
+
+The three synthetic nodes demonstrate a direct correction, a dependent node flagged through its prerequisite, and an unrelated node that keeps its existing report support. The demo uses a temporary database and fake bytes, never video or physical kit data. See the [graph audit contract](docs/evidence_contract.md#read-only-graph-dependency-audit).
+
 ## Storage
 
 Normal commands persist sessions, revisions, numbered reports and correction metadata in ignored `data/private/sessions.sqlite3`, relative to the code directory. Reports store request IDs, part/cell IDs, actors, UTC times and `manual_report` evidence mode. Accepted writes and revision changes are transactional.
 
-`new` creates an empty session without resetting existing ones. To select another database, put `--db` before the command, for example `python -m undobench --db ./data/private/experiment.sqlite3 new`; use the same option for subsequent commands. Process restarts do not reset saved data. No summary is stored separately. `sessions`, `history`, `chain` and `resume` open SQLite read-only. These commands never create missing databases, apply schema migrations or change session state.
+`new` creates an empty session without resetting existing ones. To select another database, put `--db` before the command, for example `python -m undobench --db ./data/private/experiment.sqlite3 new`; use the same option for subsequent commands. Process restarts do not reset saved data. No summary is stored separately. `sessions`, `history`, `chain`, `resume` and the evidence and graph status commands open SQLite read-only. These commands never create missing databases, apply schema migrations or change session state.
 
 Older databases gain an additive `corrections` table on their next writable command; original reports are preserved. Read-only resume can also read older databases without migration. There is no reset/delete command. Deliberately deleting a selected database and its SQLite sidecars after stopping commands removes all its sessions; back it up first if needed.
 
@@ -99,6 +118,6 @@ Tests use temporary synthetic data. They cover validation, isolation, ordering, 
 
 This command-line tool validates graph metadata and checks evidence references, but it does not decode video, verify actions with computer vision, or decide which assembly steps are safe. It has no AI/API integration or frontend. It has not been evaluated with a real kit or participants. SQLite files are neither encrypted nor tamper-proof.
 
-The synthetic CLI interruption test covers recording, reload, missing evidence and correction. Media playback and tracing how a correction affects dependent graph steps remain future work.
+The synthetic CLI interruption test covers recording, reload, missing evidence and correction. A read-only graph review now traces flagged or missing evidence links across declared prerequisites. Media playback, verified actual before/after conditions, persistent invalidation or physical action planning, and participant evaluation remain future work.
 
 Private briefs, learning notes, runtime databases, media, environments, `.env` files and caches are excluded from Git. Keep personal data out of actor labels and reasons; ignore rules do not detect secrets.

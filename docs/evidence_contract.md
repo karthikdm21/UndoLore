@@ -49,3 +49,23 @@ Use IDs from a matching session/import and current revisions from history/review
 The additive step_evidence table links the numbered manual report to its immutable session/bundle/evidence/review references and synthetic flag. Original PTS/timebase/graph versions remain available via evidence-status and review-status for that bundle. History and resume display the historical manual review link. Neither command claims current source support; use review-status to recheck it. All physical locations remain unknown. The report retains manual_report evidence mode because byte identity and a human assertion do not establish decoded or visually verified evidence.
 
 Identical retries return the original linked record even if later reviews or files change; this is historical replay, not new acceptance. A request ID cannot switch between ordinary confirm and confirm-reviewed or change its reference. Plain confirm remains available for clearly manual reports, with no evidence attached. A correction does not inherit or validate the original review link automatically; the old link remains in history. Graph eligibility, dependent correction invalidation, real media playback/probing and kit-specific session configuration remain outstanding. Existing databases/history work without the new table until the first linked confirmation; read-only resume never migrates it. Persistence/reset follows the existing session database policy.
+
+## Read-only graph dependency audit
+
+```powershell
+python -m undobench graph-status SESSION BUNDLE
+```
+
+The same session must own this validated immutable manifest bundle. The command uses a single read-only SQLite snapshot, checks the bundle's source bytes once, and includes both declared graph versions and the session and bundle review revisions. It matches historical reports by session/bundle/evidence ID, not a coincidentally equal part or label in another bundle. No migration, confirmation, correction, or record append occurs. Physical verification remains unknown.
+
+For each node, the audit lists required evidence labels, linked report references and historical review sequences, current source and support status, reasons from `support-status`, and any declared parts without a label. Three direct states are possible:
+
+- `reported_support_current`: every declared part has at least one evidence label, every listed label has a linked report, and all those links have current manual-review support.
+- `review_required`: at least one linked report is flagged (for example corrected, review superseded or source missing). Flagged history cannot be hidden by adding a fresh report, and links are never inherited by a correction.
+- `unknown`: at least one listed label has no linked report, or a declared part has no label, with no flagged report taking precedence. Accepting a label or manually recording a matching part/cell without a link does not establish coverage.
+
+For each node, the audit also lists its direct prerequisites and distinct transitive ancestors with direct review flags or unknown support. The dependency state combines its own state with ancestor states: review required takes precedence over unknown, which takes precedence over current reported support. Graph directions stay separate, even if they reuse node IDs; declaration order does not affect propagation. Nodes unrelated by declared dependency edges do not inherit a flag from each other. An unavailable or invalid bundle produces an error instead of a report.
+
+These states describe records and metadata links only; they are not evidence that a physical action has completed, that parts are present, or that any action can proceed. Every node explicitly retains unknown physical verification and unevaluated action eligibility. The audit is recalculated on demand, not persisted as graph-state invalidation. It does not verify actual before/after conditions, decode or display media, or authorize any physical procedure.
+
+`python examples/graph_review_demo.py` exercises an isolated synthetic fixture before and after a correction.
