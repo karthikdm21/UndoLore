@@ -43,7 +43,13 @@ Lost the session ID after closing your shell? Run `python -m undobench sessions`
 
 ## Corrections and uncertainty
 
-Each correction requires a full same-session `session-id/step-number` target, a changed part or cell, explicit confirmation and a nonblank reason of at most 300 characters without control characters. Use the current revision displayed by history. To amend a correction, target that correction's step; previously corrected targets cannot be branched. If you select an older step in the chain, the error identifies its latest correction as a full `session-id/step-number` reference. Read the history before using that reference; the rejected command does not write a report.
+Each correction requires a full same-session `session-id/step-number` target, a changed part or cell, explicit confirmation and a nonblank reason of at most 300 characters without control characters. Use the current revision displayed by history. To amend a correction, target that correction's step; previously corrected targets cannot be branched. If you select an older step in the chain, the error identifies its latest correction as a full `session-id/step-number` reference. The rejected command does not write a report. To inspect only that report's correction history, copy any reference in the chain into the read-only command:
+
+```powershell
+python -m undobench chain "$session/1"
+```
+
+It prints the original and latest references and their intervening reports, oldest first, including the recorded reasons. An uncorrected report appears once. Other reports are excluded, even when they refer to the same part. Use the same `--db` as before. This filters recorded history; it does not establish where the part is now.
 
 An identical request ID and input replay the stored result, even after later reports. Different input or command type using the same request ID is rejected. Invalid targets, cross-session targets and stale revisions cannot append records.
 
@@ -75,7 +81,7 @@ The script runs the public CLI with its own temporary database and fake source b
 
 Normal commands persist sessions, revisions, numbered reports and correction metadata in ignored `data/private/sessions.sqlite3`, relative to the code directory. Reports store request IDs, part/cell IDs, actors, UTC times and `manual_report` evidence mode. Accepted writes and revision changes are transactional.
 
-`new` creates an empty session without resetting existing ones. To select another database, put `--db` before the command, for example `python -m undobench --db ./data/private/experiment.sqlite3 new`; use the same option for subsequent commands. Process restarts do not reset saved data. No summary is stored separately. `sessions`, `history` and `resume` open SQLite read-only. These commands never create missing databases, apply schema migrations or change session state.
+`new` creates an empty session without resetting existing ones. To select another database, put `--db` before the command, for example `python -m undobench --db ./data/private/experiment.sqlite3 new`; use the same option for subsequent commands. Process restarts do not reset saved data. No summary is stored separately. `sessions`, `history`, `chain` and `resume` open SQLite read-only. These commands never create missing databases, apply schema migrations or change session state.
 
 Older databases gain an additive `corrections` table on their next writable command; original reports are preserved. Read-only resume can also read older databases without migration. There is no reset/delete command. Deliberately deleting a selected database and its SQLite sidecars after stopping commands removes all its sessions; back it up first if needed.
 

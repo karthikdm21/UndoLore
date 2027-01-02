@@ -35,7 +35,11 @@ def show_history(store, session_id):
     print(f"Session {session_id} | {history['kit_id']} | revision {history['revision']}")
     if not history["steps"]:
         print("No recorded steps.")
-    for step in history["steps"]:
+    show_steps(history["steps"])
+
+
+def show_steps(steps):
+    for step in steps:
         print(f"{step['sequence']}. place_in_tray {step['part_id']} -> {step['tray_cell']} "
               f"| actor={step['actor']} | {step['recorded_at']} | manual_report" + provenance(step))
 
@@ -92,6 +96,8 @@ def main(argv=None):
     commands.add_parser("sessions", help="list saved session IDs, newest created first (read-only)")
     history = commands.add_parser("history", help="read-only view of ordered manual reports")
     history.add_argument("session")
+    chain = commands.add_parser("chain", help="show one report and all its corrections (read-only)")
+    chain.add_argument("reference", metavar="SESSION/STEP")
     resume = commands.add_parser("resume", help="read-only summary of stored manual reports")
     resume.add_argument("session")
     manifest = commands.add_parser("validate-manifest", help="validate evidence/graph metadata only")
@@ -149,7 +155,7 @@ def main(argv=None):
             demo()
         else:
             read_only = args.command in (
-                "sessions", "history", "resume", "evidence-status", "review-status", "support-status",
+                "sessions", "history", "chain", "resume", "evidence-status", "review-status", "support-status",
             )
             with Store(args.db, read_only=read_only) as store:
                 if args.command == "sessions":
@@ -184,6 +190,12 @@ def main(argv=None):
                     print(store.create_session())
                 elif args.command == "resume":
                     show_resume(store, args.session)
+                elif args.command == "chain":
+                    session_id, revision, steps = store.report_chain(args.reference)
+                    print(DISCLAIMER)
+                    print(f"Session {session_id} | revision {revision}")
+                    print(f"Original: {session_id}/{steps[0]['sequence']} | Latest: {session_id}/{steps[-1]['sequence']}")
+                    show_steps(steps)
                 elif args.command == "history":
                     show_history(store, args.session)
                 else:

@@ -22,6 +22,23 @@ def token(value, field):
     return value
 
 
+def report_reference(value):
+    match = re.fullmatch(r"([A-Za-z0-9_-]{1,64})/([1-9][0-9]{0,8})", value) if isinstance(value, str) else None
+    if match is None:
+        raise ValidationError("expected a full session-id/step-number reference")
+    return match[1], int(match[2])
+
+
+def rooted_steps(steps):
+    """Pair each ordered report with the original report it amends."""
+    roots = {}
+    for step in steps:
+        number = step["sequence"]
+        root = roots[step["target_sequence"]] if "target_sequence" in step else number
+        roots[number] = root
+        yield root, step
+
+
 class Store:
     def __init__(self, path, *, read_only=False):
         path = Path(path)
@@ -123,16 +140,26 @@ class Store:
             self.db.execute("ROLLBACK")
             raise
 
+    def report_chain(self, reference):
+        """Trace one report within the same read-only snapshot used by history."""
+        session_id, number = report_reference(reference)
+        history = self.history(session_id)
+        chains = {}
+        selected = None
+        for root, step in rooted_steps(history["steps"]):
+            chain = chains.setdefault(root, [])
+            chain.append(step)
+            if step["sequence"] == number:
+                selected = chain
+        if selected is None:
+            raise ValidationError("report does not exist in this session")
+        return session_id, history["revision"], selected
+
     def resume_summary(self, session_id):
         """Summarize recorded reports, never infer current physical state."""
         history = self.history(session_id)
         # Corrections replace a report in its original historical slot, not at 'now'.
-        effective = {}
-        roots = {}
-        for step in history["steps"]:
-            root = roots[step["target_sequence"]] if "target_sequence" in step else step["sequence"]
-            roots[step["sequence"]] = root
-            effective[root] = step
+        effective = dict(rooted_steps(history["steps"]))
         latest = {step["part_id"]: step for _, step in sorted(effective.items())}
         return {
             "session_id": session_id,
@@ -165,15 +192,15 @@ class Store:
     def correct(self, session_id, *, target, reason, part_id, tray_cell, actor,
                 request_id, expected_revision, confirmed):
         token(session_id, "session_id")
-        match = re.fullmatch(r"([A-Za-z0-9_-]{1,64})/([1-9][0-9]{0,8})", target) if isinstance(target, str) else None
-        if match is None or match[1] != session_id:
+        target_session, target_sequence = report_reference(target)
+        if target_session != session_id:
             raise ValidationError("target must be this session's full session-id/step-number reference")
         if (not isinstance(reason, str) or not reason.strip() or len(reason) > 300
                 or any(ord(char) < 32 or ord(char) == 127 for char in reason)):
             raise ValidationError("reason must be 1-300 characters, nonblank, without control characters")
         return self._append(session_id, part_id=part_id, tray_cell=tray_cell, actor=actor,
                             request_id=request_id, expected_revision=expected_revision,
-                            confirmed=confirmed, correction=(int(match[2]), reason))
+                            confirmed=confirmed, correction=(target_sequence, reason))
 
     def _append(self, session_id, *, part_id, tray_cell, actor, request_id,
                 expected_revision, confirmed, correction=None, reviewed=None):
@@ -242,7 +269,7 @@ class Store:
                     if tip is not None:
                         raise ValidationError(
                             f"target already corrected; latest correction: {session_id}/{tip}. "
-                            "Read history before confirming another correction."
+                            "Inspect its chain before confirming another correction."
                         )
                     if (target["part_id"], target["tray_cell"]) == (part_id, tray_cell):
                         raise ValidationError("correction must change the reported part or tray cell")
