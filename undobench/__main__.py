@@ -7,6 +7,7 @@ import sqlite3
 import sys
 from tempfile import TemporaryDirectory
 
+from .graph import graph_status
 from .support import support_status
 from .reviews import DECISIONS, review_evidence, review_status
 from .evidence import import_evidence, evidence_status
@@ -126,6 +127,9 @@ def main(argv=None):
     support.add_argument("session")
     support.add_argument("--needs-review-only", action="store_true",
                          help="show flagged linked reports, with counts for the full session")
+    graph = commands.add_parser("graph-status", help="audit support and dependency flags for a saved bundle (read-only)")
+    graph.add_argument("session")
+    graph.add_argument("bundle")
     for name in ("confirm", "correct", "confirm-reviewed"):
         command = commands.add_parser(name, help="append an explicit manual report or correction")
         command.add_argument("session")
@@ -155,7 +159,7 @@ def main(argv=None):
             demo()
         else:
             read_only = args.command in (
-                "sessions", "history", "chain", "resume", "evidence-status", "review-status", "support-status",
+                "sessions", "history", "chain", "resume", "evidence-status", "review-status", "support-status", "graph-status",
             )
             with Store(args.db, read_only=read_only) as store:
                 if args.command == "sessions":
@@ -171,6 +175,8 @@ def main(argv=None):
                         report["session_counts"] = counts
                         report["records"] = [r for r in records if r["support_state"] == "needs_review"]
                     print(json.dumps(report, indent=2))
+                elif args.command == "graph-status":
+                    print(json.dumps(graph_status(store, args.session, args.bundle), indent=2))
                 elif args.command == "review-status":
                     print(json.dumps(review_status(store, args.session, args.bundle), indent=2))
                 elif args.command == "review-evidence":
